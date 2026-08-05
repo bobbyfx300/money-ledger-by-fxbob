@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ledger</title>
+<style>
+  :root{
+    --paper:#F5F6F1;
+    --card:#FFFFFF;
+    --ink:#1E2B29;
+    --ink-soft:#5B6A65;
+    --ink-faint:#8C9994;
+    --pine:#2B6E5A;
+    --pine-bg:#E4EFEA;
+    --rust:#A94A2C;
+    --rust-bg:#F3E4DE;
+    --gold:#B9822E;
+    --gold-bg:#F2E7D3;
+    --rule:#DEDACB;
+    --shadow: 0 1px 2px rgba(30,43,41,0.06), 0 6px 20px rgba(30,43,41,0.05);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{margin:0; padding:0; height:100%;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:-apple-system, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior-y: none;
+  }
+  .num{
+    font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  h1,h2,h3{ font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; margin:0; }
+  button{ font-family:inherit; }
+  input, select{ font-family:inherit; }
+
+  #app{ min-height:100%; display:flex; flex-direction:column; }
+  #loading{ display:flex; align-items:center; justify-content:center; height:100vh; color:var(--ink-faint); font-size:14px; }
+
+  header.top{
+    position:sticky; top:0; z-index:20;
+    background:var(--paper);
+    padding: max(18px, env(safe-area-inset-top)) 20px 10px 20px;
+    display:flex; align-items:baseline; justify-content:space-between;
+    border-bottom: 1px solid transparent;
+  }
+  header.top .eyebrow{ font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-faint); font-weight:600; }
+  header.top h1{ font-size:26px; font-weight:600; margin-top:2px; }
+  header.top .gear{
+    width:34px; height:34px; border-radius:50%; border:1px solid var(--rule);
+    background:var(--card); display:flex; align-items:center; justify-content:center;
+    color:var(--ink-soft);
+  }
+  header.top .gear:active{ transform:scale(0.94); }
+
+  main{ flex:1; padding: 4px 20px 100px 20px; max-width:520px; width:100%; margin:0 auto; }
+
+  /* ---- Hero ledger tape ---- */
+  .tape{
+    position:relative;
+    background:var(--card);
+    border-radius:16px 16px 0 0;
+    padding:22px 20px 26px 20px;
+    box-shadow:var(--shadow);
+    margin-top:10px;
+  }
+  .tape::after{
+    content:''; position:absolute; left:0; right:0; bottom:-13px; height:14px;
+    background:var(--paper);
+    clip-path: polygon(0% 0%,4% 100%,8% 0%,12% 100%,16% 0%,20% 100%,24% 0%,28% 100%,32% 0%,36% 100%,40% 0%,44% 100%,48% 0%,52% 100%,56% 0%,60% 100%,64% 0%,68% 100%,72% 0%,76% 100%,80% 0%,84% 100%,88% 0%,92% 100%,96% 0%,100% 100%);
+  }
+  .tape .label{ font-size:11px; letter-spacing:0.12em; text-transform:uppercase; color:var(--ink-faint); font-weight:600;}
+  .tape .amount{ font-size:40px; font-weight:600; margin-top:6px; }
+  .tape .sub{ font-size:13px; color:var(--ink-soft); margin-top:4px; }
+  .tape .sub.warn{ color:var(--rust); font-weight:600; }
+
+  .stat-row{ display:flex; gap:10px; margin-top:28px; }
+  .stat{
+    flex:1; background:var(--card); border-radius:14px; padding:14px 12px;
+    box-shadow:var(--shadow);
+  }
+  .stat .label{ font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:var(--ink-faint); font-weight:600; }
+  .stat .amount{ font-size:17px; font-weight:600; margin-top:5px; }
+  .stat.rust .amount{ color:var(--rust); }
+  .stat.gold .amount{ color:var(--gold); }
+
+  .available{
+    margin-top:14px; background:var(--pine-bg); border-radius:14px; padding:16px 18px;
+  }
+  .available .label{ font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--pine); font-weight:700;}
+  .available .amount{ font-size:26px; font-weight:700; color:var(--pine); margin-top:4px; }
+  .available .sub{ font-size:12px; color:#3f7a68; margin-top:3px; }
+
+  section.block{ margin-top:30px; }
+  .block-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:10px; }
+  .block-head h2{ font-size:15px; font-weight:700; }
+  .block-head .meta{ font-size:12px; color:var(--ink-faint); }
+  .block-head a.viewall{ font-size:12px; color:var(--pine); font-weight:600; }
+
+  .card-list{ background:var(--card); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; }
+  .row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:13px 16px; border-bottom:1px solid var(--rule);
+  }
+  .row:last-child{ border-bottom:none; }
+  .row:active{ background:#FAFAF7; }
+  .row .left{ min-width:0; }
+  .row .title{ font-size:14.5px; font-weight:600; }
+  .row .meta{ font-size:12px; color:var(--ink-faint); margin-top:2px; }
+  .row .amount{ font-size:14.5px; font-weight:600; white-space:nowrap; margin-left:10px; }
+  .row .amount.out{ color:var(--rust); }
+  .row .amount.in{ color:var(--pine); }
+
+  .chip{
+    display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px;
+    letter-spacing:0.02em;
+  }
+  .chip.confirmed{ background:var(--pine-bg); color:var(--pine); }
+  .chip.uncertain{ background:var(--rust-bg); color:var(--rust); }
+  .chip.warnchip{ background:var(--rust-bg); color:var(--rust); }
+
+  .segment{ display:flex; background:var(--card); border-radius:12px; padding:3px; box-shadow:var(--shadow); margin-top:14px; }
+  .segment button{ flex:1; padding:9px; border:none; background:none; border-radius:9px; font-size:13px; font-weight:700; color:var(--ink-soft); }
+  .segment button.active{ background:var(--pine); color:#fff; }
+
+  .empty{ padding:28px 16px; text-align:center; color:var(--ink-faint); font-size:13.5px; line-height:1.5; }
+
+  .add-row{
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    padding:13px; color:var(--pine); font-weight:700; font-size:13.5px;
+    border-top:1px solid var(--rule);
+  }
+  .add-row:active{ background:#FAFAF7; }
+
+  /* inline edit panel */
+  .editpanel{ background:#FBFAF6; padding:14px 16px 16px 16px; border-bottom:1px solid var(--rule); }
+  .field{ margin-bottom:10px; }
+  .field label{ display:block; font-size:11px; color:var(--ink-faint); font-weight:600; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.06em; }
+  .field input, .field select{
+    width:100%; padding:10px 11px; border-radius:9px; border:1px solid var(--rule);
+    background:var(--card); font-size:15px; color:var(--ink);
+  }
+  .field input:focus, .field select:focus{ outline:2px solid var(--pine); outline-offset:1px; }
+  .toggle-row{ display:flex; gap:8px; }
+  .toggle-btn{
+    flex:1; padding:9px; border-radius:9px; border:1px solid var(--rule); background:var(--card);
+    font-size:13.5px; font-weight:600; color:var(--ink-soft); text-align:center;
+  }
+  .toggle-btn.active.pine{ background:var(--pine-bg); border-color:var(--pine); color:var(--pine); }
+  .toggle-btn.active.rust{ background:var(--rust-bg); border-color:var(--rust); color:var(--rust); }
+  .btn-row{ display:flex; gap:8px; margin-top:14px; }
+  .btn{
+    flex:1; padding:11px; border-radius:9px; border:none; font-size:14px; font-weight:700; text-align:center;
+  }
+  .btn:active{ transform:scale(0.97); }
+  .btn.save{ background:var(--pine); color:#fff; }
+  .btn.delete{ background:var(--rust-bg); color:var(--rust); }
+  .btn.cancel{ background:var(--rule); color:var(--ink-soft); }
+
+  .totals-foot{
+    display:flex; justify-content:space-between; padding:11px 16px; background:#FBFAF6;
+    font-size:13px; font-weight:700; border-top:1px solid var(--rule);
+  }
+
+  .banner{
+    margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--rust-bg); color:var(--rust);
+    font-size:12.5px; line-height:1.45; display:flex; gap:9px; align-items:flex-start;
+  }
+  .banner svg{ flex-shrink:0; margin-top:1px; }
+
+  /* Tab bar */
+  nav.tabbar{
+    position:fixed; left:0; right:0; bottom:0; z-index:30;
+    background:rgba(245,246,241,0.92); backdrop-filter: blur(14px);
+    border-top:1px solid var(--rule);
+    display:flex; padding: 6px 6px max(6px, env(safe-area-inset-bottom)) 6px;
+  }
+  nav.tabbar button{
+    flex:1; background:none; border:none; display:flex; flex-direction:column; align-items:center; gap:3px;
+    padding:6px 2px; color:var(--ink-faint); font-size:10.5px; font-weight:600;
+  }
+  nav.tabbar button.active{ color:var(--pine); }
+  nav.tabbar button svg{ width:22px; height:22px; }
+  nav.tabbar button:active{ opacity:0.6; }
+
+  /* settings overlay */
+  .overlay{
+    position:fixed; inset:0; background:rgba(30,43,41,0.4); z-index:40;
+    display:flex; align-items:flex-end;
+  }
+  .sheet{
+    background:var(--card); width:100%; border-radius:18px 18px 0 0; padding:20px 20px max(20px, env(safe-area-inset-bottom)) 20px;
+  }
+  .sheet h3{ font-size:16px; margin-bottom:14px; }
+  .sheet .btn{ width:100%; margin-bottom:10px; }
+  .sheet .close{ text-align:center; color:var(--ink-faint); font-size:13.5px; font-weight:600; padding:8px; }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+  :focus-visible{ outline:2px solid var(--pine); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="loading">Loading your ledger…</div>
+</div>
+
+<script>
+(function(){
+
+const CATEGORIES = ["Loan given","Loan repaid","Trading","Software / Setup","Expense","Income","Transfer","Other"];
+
+let state = {
+  accounts: [],
+  loans: [],
+  debts: [],
+  assets: [],
+  reserved: [],
+  log: { startingBalance: 0, startingDate: todayISO(), entries: [] }
+};
+let editing = { section:null, id:null };
+let currentTab = 'dashboard';
+let loansView = 'collect';
+let settingsOpen = false;
+let resetArmed = false;
+
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : 'id-'+Date.now()+'-'+Math.random().toString(16).slice(2)); }
+
+function formatINR(n){
+  const neg = n < 0;
+  n = Math.round(Math.abs(n||0));
+  const s = String(n);
+  let result;
+  if (s.length <= 3){ result = s; }
+  else{
+    const last3 = s.slice(-3);
+    const rest = s.slice(0,-3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+    result = rest + ',' + last3;
+  }
+  return (neg?'−':'') + '₹' + result;
+}
+function fmtDate(iso){
+  try{
+    const d = new Date(iso+'T00:00:00');
+    return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+  }catch(e){ return iso; }
+}
+
+async function safeGet(key){
+  try{
+    const res = await window.storage.get(key, false);
+    return res ? JSON.parse(res.value) : null;
+  }catch(e){ return null; }
+}
+async function save(key, value){
+  try{
+    const res = await window.storage.set(key, JSON.stringify(value), false);
+    if(!res) console.error('save returned null for', key);
+  }catch(e){ console.error('save failed', key, e); }
+}
+
+async function loadAll(){
+  const [a,l,d,as,r,lg] = await Promise.all([
+    safeGet('accounts'), safeGet('loans'), safeGet('debts'), safeGet('assets'), safeGet('reserved'), safeGet('log')
+  ]);
+  state.accounts = a || [];
+  state.loans = l || [];
+  state.debts = d || [];
+  state.assets = as || [];
+  state.reserved = r || [];
+  state.log = lg || { startingBalance:0, startingDate: todayISO(), entries: [] };
+}
+
+/* ---------- computed totals ---------- */
+function accountsTotal(){ return state.accounts.reduce((s,x)=>s+Number(x.balance||0),0); }
+function loansConfirmedTotal(){ return state.loans.filter(x=>x.status==='confirmed').reduce((s,x)=>s+Number(x.amount||0),0); }
+function loansUncertainTotal(){ return state.loans.filter(x=>x.status==='uncertain').reduce((s,x)=>s+Number(x.amount||0),0); }
+function assetsTotal(){ return state.assets.reduce((s,x)=>s+Number(x.value||0),0); }
+function reservedTotal(){ return state.reserved.reduce((s,x)=>s+Number(x.amount||0),0); }
+function debtsTotal(){ return state.debts.reduce((s,x)=>s+Number(x.remaining||0),0); }
+function debtsMonthlyTotal(){ return state.debts.reduce((s,x)=>s+Number(x.monthlyPayment||0),0); }
+
+/* Payoff math: given what's left, the monthly payment, and an optional annual
+   interest rate, work out how many months remain and roughly when it ends. */
+function calcPayoff(remaining, monthlyPayment, annualRatePct){
+  remaining = Number(remaining)||0;
+  monthlyPayment = Number(monthlyPayment)||0;
+  annualRatePct = Number(annualRatePct)||0;
+  if(remaining<=0) return { months:0, endLabel:'Paid off', coversInterest:true };
+  if(monthlyPayment<=0) return { months:null, endLabel:'—', coversInterest:false };
+  const r = annualRatePct/100/12;
+  let months;
+  if(r===0){
+    months = Math.ceil(remaining/monthlyPayment);
+  } else {
+    const interestPortion = r*remaining;
+    if(monthlyPayment<=interestPortion){
+      return { months:null, endLabel:"Payment won't cover interest", coversInterest:false };
+    }
+    months = Math.ceil(-Math.log(1-(r*remaining)/monthlyPayment)/Math.log(1+r));
+  }
+  const end = new Date();
+  end.setMonth(end.getMonth()+months);
+  const endLabel = end.toLocaleDateString('en-IN',{month:'long', year:'numeric'});
+  return { months, endLabel, coversInterest:true };
+}
+function logComputed(){
+  const sorted = [...state.log.entries].sort((a,b)=> (a.date<b.date?-1:a.date>b.date?1:0));
+  let running = Number(state.log.startingBalance||0);
+  const withBal = sorted.map(e=>{
+    running += (e.direction==='in' ? Number(e.amount||0) : -Number(e.amount||0));
+    return Object.assign({}, e, {balanceAfter: running});
+  });
+  return { entries: withBal.slice().reverse(), finalBalance: running };
+}
+
+/* ---------- rendering ---------- */
+function icon(name){
+  const icons = {
+    dashboard:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h12v16l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3V3z"/><path d="M9 8h6M9 12h6"/></svg>',
+    accounts:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10l8-5 8 5"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8"/><path d="M3.5 20h17"/></svg>',
+    loans:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8h8M4 8l3-3M4 8l3 3"/><path d="M20 16h-8M20 16l-3-3M20 16l-3 3"/></svg>',
+    assets:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M9 3l-2 6 5 12 5-12-2-6"/></svg>',
+    log:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M8 9h8M8 13h5"/></svg>',
+    gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
+    warn:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L2.6 18a1 1 0 00.9 1.5h17a1 1 0 00.9-1.5L13.7 3.9a1 1 0 00-1.8 0z"/></svg>'
+  };
+  return icons[name]||'';
+}
+
+function render(){
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <header class="top">
+      <div>
+        <div class="eyebrow">Ledger</div>
+        <h1>${tabTitle()}</h1>
+      </div>
+      <button class="gear" id="gearBtn" aria-label="Settings">${icon('gear')}</button>
+    </header>
+    <main id="main"></main>
+    <nav class="tabbar">
+      ${tabBtn('dashboard','Today')}
+      ${tabBtn('accounts','Accounts')}
+      ${tabBtn('loans','Loans')}
+      ${tabBtn('assets','Assets')}
+      ${tabBtn('log','Log')}
+    </nav>
+    ${settingsOpen ? renderSettings() : ''}
+  `;
+  document.getElementById('gearBtn').onclick = ()=>{ settingsOpen = true; render(); };
+  document.querySelectorAll('nav.tabbar button').forEach(b=>{
+    b.onclick = ()=>{ currentTab = b.dataset.tab; editing={section:null,id:null}; render(); };
+  });
+  const main = document.getElementById('main');
+  if(currentTab==='dashboard') main.innerHTML = renderDashboard();
+  else if(currentTab==='accounts') main.innerHTML = renderListSection('accounts');
+  else if(currentTab==='loans') main.innerHTML = renderListSection('loans');
+  else if(currentTab==='assets') main.innerHTML = renderListSection('assets');
+  else if(currentTab==='log') main.innerHTML = renderLog();
+  attachSectionHandlers();
+  if(settingsOpen){
+    document.getElementById('closeSettings').onclick = ()=>{ settingsOpen=false; resetArmed=false; render(); };
+    document.getElementById('resetBtn').onclick = onResetClick;
+  }
+}
+
+function tabTitle(){
+  return {dashboard:'Today', accounts:'Accounts', loans:'Loans', assets:'Assets', log:'Log'}[currentTab];
+}
+function tabBtn(name,label){
+  return `<button data-tab="${name}" class="${currentTab===name?'active':''}">${icon(name)}<span>${label}</span></button>`;
+}
+
+function renderDashboard(){
+  const at = accountsTotal();
+  const lc = logComputed();
+  const mismatch = Math.abs(lc.finalBalance - at);
+  const showMismatch = state.log.entries.length>0 && mismatch > 1;
+  const reserved = reservedTotal();
+  const available = at - reserved;
+  const owed = debtsTotal();
+  const netWorth = at + loansConfirmedTotal() + assetsTotal() - owed;
+  const recent = lc.entries.slice(0,4);
+
+  return `
+    <div class="tape">
+      <div class="label">Money in hand</div>
+      <div class="amount num">${formatINR(at)}</div>
+      <div class="sub">Across ${state.accounts.length} account${state.accounts.length===1?'':'s'}</div>
+    </div>
+    ${showMismatch ? `
+      <div class="banner">
+        ${icon('warn')}
+        <div>Your log says <strong class="num">${formatINR(lc.finalBalance)}</strong>, but accounts add up to <strong class="num">${formatINR(at)}</strong> — off by <strong class="num">${formatINR(mismatch)}</strong>. Worth checking the Log tab or updating an account balance.</div>
+      </div>
+    ` : ''}
+
+    <div class="stat-row">
+      <div class="stat"><div class="label">To collect</div><div class="amount num">${formatINR(loansConfirmedTotal())}</div></div>
+      <div class="stat gold"><div class="label">In assets</div><div class="amount num">${formatINR(assetsTotal())}</div></div>
+      <div class="stat rust"><div class="label">Reserved</div><div class="amount num">${formatINR(reserved)}</div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat rust"><div class="label">You owe</div><div class="amount num">${formatINR(owed)}</div></div>
+      <div class="stat"><div class="label">Monthly payments</div><div class="amount num">${formatINR(debtsMonthlyTotal())}</div></div>
+    </div>
+
+    <div class="available">
+      <div class="label">Available now</div>
+      <div class="amount num">${formatINR(available)}</div>
+      <div class="sub">Money in hand − reserved money</div>
+    </div>
+
+    <section class="block">
+      <div class="block-head"><h2>Net worth</h2></div>
+      <div class="card-list"><div class="row"><div class="left"><div class="title">Accounts + assets + confirmed loans − what you owe</div></div><div class="amount num">${formatINR(netWorth)}</div></div></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>Reserved / safe money</h2><span class="meta">not to touch</span></div>
+      ${renderReservedList()}
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>Recent activity</h2></div>
+      <div class="card-list">
+        ${recent.length===0 ? `<div class="empty">Nothing logged yet. Add what you spend or lend in the Log tab, and it'll show here.</div>` :
+          recent.map(e=>`
+            <div class="row">
+              <div class="left">
+                <div class="title">${escapeHtml(e.desc||e.category)}</div>
+                <div class="meta">${fmtDate(e.date)} · ${e.category}</div>
+              </div>
+              <div class="amount num ${e.direction}">${e.direction==='in'?'+':'−'}${formatINR(e.amount)}</div>
+            </div>
+          `).join('')
+        }
+      </div>
+    </section>
+  `;
+}
+
+function renderReservedList(){
+  const items = state.reserved;
+  const editRow = editing.section==='reserved';
+  let html = `<div class="card-list">`;
+  if(items.length===0 && !editRow){
+    html += `<div class="empty">No money set aside yet.</div>`;
+  }
+  items.forEach(it=>{
+    if(editing.section==='reserved' && editing.id===it.id){
+      html += reservedEditPanel(it);
+    } else {
+      html += `<div class="row" data-edit="reserved:${it.id}">
+        <div class="left"><div class="title">${escapeHtml(it.label)}</div></div>
+        <div class="amount num">${formatINR(it.amount)}</div>
+      </div>`;
+    }
+  });
+  if(editing.section==='reserved' && editing.id==='new'){
+    html += reservedEditPanel(null);
+  } else {
+    html += `<div class="add-row" data-addnew="reserved">+ Add reserved amount</div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+function reservedEditPanel(it){
+  const label = it? it.label : '';
+  const amount = it? it.amount : '';
+  return `<div class="editpanel" data-panel="reserved">
+    <div class="field"><label>Label</label><input type="text" id="f_label" value="${escapeAttr(label)}" placeholder="e.g. P, Emergency fund"></div>
+    <div class="field"><label>Amount</label><input type="text" inputmode="decimal" id="f_amount" value="${amount}" placeholder="0"></div>
+    <div class="btn-row">
+      <button class="btn save" data-save="reserved:${it?it.id:'new'}">Save</button>
+      ${it? `<button class="btn delete" data-delete="reserved:${it.id}">Delete</button>`:''}
+      <button class="btn cancel" data-cancel="1">Cancel</button>
+    </div>
+  </div>`;
+}
+
+/* Generic list section for accounts / loans / assets */
+const SECTION_CONFIG = {
+  accounts: { nameField:'name', nameLabel:'Account name', namePlaceholder:'e.g. IDFC', amountField:'balance', amountLabel:'Balance', emptyMsg:'No accounts yet. Add the balance from each bank or app you check.', addLabel:'+ Add account' },
+  assets: { nameField:'name', nameLabel:'Asset name', namePlaceholder:'e.g. Gold', amountField:'value', amountLabel:'Current value', emptyMsg:'No assets yet. Add things like gold, silver, or investments.', addLabel:'+ Add asset' }
+};
+
+function renderListSection(section){
+  if(section==='loans') return renderLoans();
+  const cfg = SECTION_CONFIG[section];
+  const items = state[section];
+  const total = items.reduce((s,x)=>s+Number(x[cfg.amountField]||0),0);
+  let html = `<section class="block" style="margin-top:14px;"><div class="card-list">`;
+  if(items.length===0 && editing.section!==section){
+    html += `<div class="empty">${cfg.emptyMsg}</div>`;
+  }
+  items.forEach(it=>{
+    if(editing.section===section && editing.id===it.id){
+      html += listEditPanel(section, cfg, it);
+    } else {
+      html += `<div class="row" data-edit="${section}:${it.id}">
+        <div class="left"><div class="title">${escapeHtml(it[cfg.nameField])}</div></div>
+        <div class="amount num">${formatINR(it[cfg.amountField])}</div>
+      </div>`;
+    }
+  });
+  if(editing.section===section && editing.id==='new'){
+    html += listEditPanel(section, cfg, null);
+  } else {
+    html += `<div class="add-row" data-addnew="${section}">${cfg.addLabel}</div>`;
+  }
+  if(items.length>0){
+    html += `<div class="totals-foot"><span>Total</span><span class="num">${formatINR(total)}</span></div>`;
+  }
+  html += `</div></section>`;
+  return html;
+}
+function listEditPanel(section, cfg, it){
+  const name = it? it[cfg.nameField] : '';
+  const amount = it? it[cfg.amountField] : '';
+  return `<div class="editpanel" data-panel="${section}">
+    <div class="field"><label>${cfg.nameLabel}</label><input type="text" id="f_name" value="${escapeAttr(name)}" placeholder="${cfg.namePlaceholder}"></div>
+    <div class="field"><label>${cfg.amountLabel}</label><input type="text" inputmode="decimal" id="f_amount" value="${amount}" placeholder="0"></div>
+    <div class="btn-row">
+      <button class="btn save" data-save="${section}:${it?it.id:'new'}">Save</button>
+      ${it? `<button class="btn delete" data-delete="${section}:${it.id}">Delete</button>`:''}
+      <button class="btn cancel" data-cancel="1">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function renderLoans(){
+  let html = `
+    <div class="segment">
+      <button data-view="collect" class="${loansView==='collect'?'active':''}">To collect</button>
+      <button data-view="pay" class="${loansView==='pay'?'active':''}">To pay</button>
+    </div>
+  `;
+  html += loansView==='collect' ? renderLoansCollect() : renderLoansPay();
+  return html;
+}
+
+function renderLoansCollect(){
+  const items = state.loans;
+  const confirmed = loansConfirmedTotal();
+  const uncertain = loansUncertainTotal();
+  let html = `
+    <div class="stat-row">
+      <div class="stat"><div class="label">Confirmed</div><div class="amount num">${formatINR(confirmed)}</div></div>
+      <div class="stat rust"><div class="label">Uncertain</div><div class="amount num">${formatINR(uncertain)}</div></div>
+    </div>
+    <section class="block"><div class="card-list">`;
+  if(items.length===0 && editing.section!=='loans'){
+    html += `<div class="empty">No one owes you money right now — or you haven't logged it yet.</div>`;
+  }
+  items.forEach(it=>{
+    if(editing.section==='loans' && editing.id===it.id){
+      html += loanEditPanel(it);
+    } else {
+      html += `<div class="row" data-edit="loans:${it.id}">
+        <div class="left"><div class="title">${escapeHtml(it.person)}</div><div class="meta"><span class="chip ${it.status}">${it.status==='confirmed'?'Confirmed':'Uncertain'}</span></div></div>
+        <div class="amount num">${formatINR(it.amount)}</div>
+      </div>`;
+    }
+  });
+  if(editing.section==='loans' && editing.id==='new'){
+    html += loanEditPanel(null);
+  } else {
+    html += `<div class="add-row" data-addnew="loans">+ Add money owed to you</div>`;
+  }
+  if(items.length>0){
+    html += `<div class="totals-foot"><span>Total</span><span class="num">${formatINR(confirmed+uncertain)}</span></div>`;
+  }
+  html += `</div></section>`;
+  return html;
+}
+function loanEditPanel(it){
+  const person = it? it.person : '';
+  const amount = it? it.amount : '';
+  const status = it? it.status : 'confirmed';
+  return `<div class="editpanel" data-panel="loans">
+    <div class="field"><label>Who owes you</label><input type="text" id="f_name" value="${escapeAttr(person)}" placeholder="e.g. Yash"></div>
+    <div class="field"><label>Amount</label><input type="text" inputmode="decimal" id="f_amount" value="${amount}" placeholder="0"></div>
+    <div class="field"><label>Status</label>
+      <div class="toggle-row">
+        <button class="toggle-btn ${status==='confirmed'?'active pine':''}" data-toggle="confirmed">Confirmed</button>
+        <button class="toggle-btn ${status==='uncertain'?'active rust':''}" data-toggle="uncertain">Uncertain</button>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn save" data-save="loans:${it?it.id:'new'}">Save</button>
+      ${it? `<button class="btn delete" data-delete="loans:${it.id}">Delete</button>`:''}
+      <button class="btn cancel" data-cancel="1">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function renderLoansPay(){
+  const items = state.debts;
+  let html = `
+    <div class="stat-row">
+      <div class="stat rust"><div class="label">Total owed</div><div class="amount num">${formatINR(debtsTotal())}</div></div>
+      <div class="stat"><div class="label">Monthly total</div><div class="amount num">${formatINR(debtsMonthlyTotal())}</div></div>
+    </div>
+    <section class="block"><div class="card-list">`;
+  if(items.length===0 && editing.section!=='debts'){
+    html += `<div class="empty">No ongoing loans logged. Add one below — I'll work out when it ends and can remind you each month it's due.</div>`;
+  }
+  items.forEach(it=>{
+    if(editing.section==='debts' && editing.id===it.id){
+      html += debtEditPanel(it);
+    } else {
+      const p = calcPayoff(it.remaining, it.monthlyPayment, it.annualRate);
+      html += `<div class="row" data-edit="debts:${it.id}">
+        <div class="left">
+          <div class="title">${escapeHtml(it.lender)}</div>
+          <div class="meta">${p.coversInterest ? `${formatINR(it.monthlyPayment)}/mo · ends ~${p.endLabel}` : `<span class="warnchip chip">${p.endLabel}</span>`}${it.reminderDay? ` · due day ${it.reminderDay}`:''}</div>
+        </div>
+        <div class="amount num">${formatINR(it.remaining)}</div>
+      </div>`;
+    }
+  });
+  if(editing.section==='debts' && editing.id==='new'){
+    html += debtEditPanel(null);
+  } else {
+    html += `<div class="add-row" data-addnew="debts">+ Add an ongoing loan</div>`;
+  }
+  html += `</div></section>`;
+  return html;
+}
+function debtEditPanel(it){
+  const lender = it? it.lender : '';
+  const remaining = it? it.remaining : '';
+  const monthlyPayment = it? it.monthlyPayment : '';
+  const annualRate = it? it.annualRate : '';
+  const reminderDay = it? it.reminderDay : '';
+  return `<div class="editpanel" data-panel="debts">
+    <div class="field"><label>Lender / loan name</label><input type="text" id="f_lender" value="${escapeAttr(lender)}" placeholder="e.g. Kalpesh, Bike loan"></div>
+    <div class="field"><label>Remaining amount</label><input type="text" inputmode="decimal" id="f_remaining" value="${remaining}" placeholder="0"></div>
+    <div class="field"><label>Monthly payment</label><input type="text" inputmode="decimal" id="f_monthly" value="${monthlyPayment}" placeholder="0"></div>
+    <div class="field"><label>Interest rate % per year (optional)</label><input type="text" inputmode="decimal" id="f_rate" value="${annualRate}" placeholder="0"></div>
+    <div class="field"><label>Due day of month (for reminders)</label><input type="text" inputmode="numeric" id="f_day" value="${reminderDay}" placeholder="e.g. 5"></div>
+    <div class="btn-row">
+      <button class="btn save" data-save="debts:${it?it.id:'new'}">Save</button>
+      ${it? `<button class="btn delete" data-delete="debts:${it.id}">Delete</button>`:''}
+      <button class="btn cancel" data-cancel="1">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function renderLog(){
+  const lc = logComputed();
+  let html = `
+    <section class="block" style="margin-top:14px;">
+      <div class="block-head"><h2>Starting point</h2></div>
+      <div class="card-list">
+        ${editing.section==='logstart' ? `
+          <div class="editpanel" data-panel="logstart">
+            <div class="field"><label>Starting balance</label><input type="text" inputmode="decimal" id="f_amount" value="${state.log.startingBalance}"></div>
+            <div class="field"><label>As of</label><input type="date" id="f_date" value="${state.log.startingDate}"></div>
+            <div class="btn-row">
+              <button class="btn save" data-save="logstart:edit">Save</button>
+              <button class="btn cancel" data-cancel="1">Cancel</button>
+            </div>
+          </div>
+        ` : `
+          <div class="row" data-edit="logstart:edit">
+            <div class="left"><div class="title">${formatINR(state.log.startingBalance)}</div><div class="meta">as of ${fmtDate(state.log.startingDate)}</div></div>
+          </div>
+        `}
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>Entries</h2><span class="meta">running balance ${formatINR(lc.finalBalance)}</span></div>
+      <div class="card-list">
+  `;
+  if(lc.entries.length===0 && editing.section!=='log'){
+    html += `<div class="empty">Log what you spend, lend, or receive here — the balance updates itself, so you never have to add it up by hand again.</div>`;
+  }
+  lc.entries.forEach(e=>{
+    if(editing.section==='log' && editing.id===e.id){
+      html += logEditPanel(e);
+    } else {
+      html += `<div class="row" data-edit="log:${e.id}">
+        <div class="left"><div class="title">${escapeHtml(e.desc||e.category)}</div><div class="meta">${fmtDate(e.date)} · ${e.category}</div></div>
+        <div style="text-align:right;">
+          <div class="amount num ${e.direction}">${e.direction==='in'?'+':'−'}${formatINR(e.amount)}</div>
+          <div class="meta num" style="margin-top:2px;">${formatINR(e.balanceAfter)}</div>
+        </div>
+      </div>`;
+    }
+  });
+  if(editing.section==='log' && editing.id==='new'){
+    html += logEditPanel(null);
+  } else {
+    html += `<div class="add-row" data-addnew="log">+ Add entry</div>`;
+  }
+  html += `</div></section>`;
+  return html;
+}
+function logEditPanel(e){
+  const desc = e? e.desc : '';
+  const amount = e? e.amount : '';
+  const date = e? e.date : todayISO();
+  const category = e? e.category : CATEGORIES[2];
+  const direction = e? e.direction : 'out';
+  return `<div class="editpanel" data-panel="log">
+    <div class="field"><label>What for</label><input type="text" id="f_desc" value="${escapeAttr(desc)}" placeholder="e.g. Setup cost"></div>
+    <div class="field"><label>Amount</label><input type="text" inputmode="decimal" id="f_amount" value="${amount}" placeholder="0"></div>
+    <div class="field"><label>Direction</label>
+      <div class="toggle-row">
+        <button class="toggle-btn ${direction==='out'?'active rust':''}" data-toggle="out">Money out</button>
+        <button class="toggle-btn ${direction==='in'?'active pine':''}" data-toggle="in">Money in</button>
+      </div>
+    </div>
+    <div class="field"><label>Category</label>
+      <select id="f_category">
+        ${CATEGORIES.map(c=>`<option value="${c}" ${c===category?'selected':''}>${c}</option>`).join('')}
+      </select>
+    </div>
+    <div class="field"><label>Date</label><input type="date" id="f_date" value="${date}"></div>
+    <div class="btn-row">
+      <button class="btn save" data-save="log:${e?e.id:'new'}">Save</button>
+      ${e? `<button class="btn delete" data-delete="log:${e.id}">Delete</button>`:''}
+      <button class="btn cancel" data-cancel="1">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function renderSettings(){
+  return `<div class="overlay" id="overlay">
+    <div class="sheet">
+      <h3>Settings</h3>
+      <button class="btn delete" id="resetBtn">${resetArmed ? 'Tap again to clear everything' : 'Clear all data'}</button>
+      <div class="close" id="closeSettings">Close</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- event handling ---------- */
+let toggleState = {};
+function attachSectionHandlers(){
+  document.querySelectorAll('[data-edit]').forEach(el=>{
+    el.onclick = ()=>{
+      const [section,id] = el.dataset.edit.split(':');
+      editing = {section, id};
+      toggleState = {};
+      render();
+    };
+  });
+  document.querySelectorAll('[data-addnew]').forEach(el=>{
+    el.onclick = ()=>{
+      editing = {section: el.dataset.addnew, id:'new'};
+      toggleState = {};
+      if(editing.section==='loans') toggleState.status='confirmed';
+      if(editing.section==='log') toggleState.direction='out';
+      render();
+    };
+  });
+  document.querySelectorAll('[data-cancel]').forEach(el=>{
+    el.onclick = ()=>{ editing={section:null,id:null}; render(); };
+  });
+  document.querySelectorAll('[data-view]').forEach(el=>{
+    el.onclick = ()=>{ loansView = el.dataset.view; editing={section:null,id:null}; render(); };
+  });
+  document.querySelectorAll('[data-toggle]').forEach(el=>{
+    el.onclick = ()=>{
+      const panel = el.closest('[data-panel]').dataset.panel;
+      const val = el.dataset.toggle;
+      if(panel==='loans') toggleState.status = val;
+      if(panel==='log') toggleState.direction = val;
+      render();
+      // restore focus scroll position not critical
+    };
+  });
+  document.querySelectorAll('[data-delete]').forEach(el=>{
+    el.onclick = async ()=>{
+      const [section,id] = el.dataset.delete.split(':');
+      await deleteItem(section,id);
+    };
+  });
+  document.querySelectorAll('[data-save]').forEach(el=>{
+    el.onclick = async ()=>{
+      const [section,id] = el.dataset.save.split(':');
+      await saveItem(section,id);
+    };
+  });
+}
+
+async function deleteItem(section,id){
+  if(section==='reserved'){ state.reserved = state.reserved.filter(x=>x.id!==id); await save('reserved', state.reserved); }
+  else if(section==='accounts'){ state.accounts = state.accounts.filter(x=>x.id!==id); await save('accounts', state.accounts); }
+  else if(section==='assets'){ state.assets = state.assets.filter(x=>x.id!==id); await save('assets', state.assets); }
+  else if(section==='loans'){ state.loans = state.loans.filter(x=>x.id!==id); await save('loans', state.loans); }
+  else if(section==='debts'){ state.debts = state.debts.filter(x=>x.id!==id); await save('debts', state.debts); }
+  else if(section==='log'){ state.log.entries = state.log.entries.filter(x=>x.id!==id); await save('log', state.log); }
+  editing = {section:null,id:null};
+  render();
+}
+
+async function saveItem(section,id){
+  if(section==='reserved'){
+    const label = document.getElementById('f_label').value.trim();
+    const amount = parseFloat(document.getElementById('f_amount').value)||0;
+    if(!label) return;
+    if(id==='new'){ state.reserved.push({id:uid(), label, amount}); }
+    else{ const it = state.reserved.find(x=>x.id===id); it.label=label; it.amount=amount; }
+    await save('reserved', state.reserved);
+  }
+  else if(section==='accounts' || section==='assets'){
+    const cfg = SECTION_CONFIG[section];
+    const name = document.getElementById('f_name').value.trim();
+    const amount = parseFloat(document.getElementById('f_amount').value)||0;
+    if(!name) return;
+    const arr = state[section];
+    if(id==='new'){ const obj={id:uid()}; obj[cfg.nameField]=name; obj[cfg.amountField]=amount; arr.push(obj); }
+    else{ const it = arr.find(x=>x.id===id); it[cfg.nameField]=name; it[cfg.amountField]=amount; }
+    await save(section, arr);
+  }
+  else if(section==='loans'){
+    const person = document.getElementById('f_name').value.trim();
+    const amount = parseFloat(document.getElementById('f_amount').value)||0;
+    const status = toggleState.status || 'confirmed';
+    if(!person) return;
+    if(id==='new'){ state.loans.push({id:uid(), person, amount, status}); }
+    else{ const it = state.loans.find(x=>x.id===id); it.person=person; it.amount=amount; it.status=status; }
+    await save('loans', state.loans);
+  }
+  else if(section==='debts'){
+    const lender = document.getElementById('f_lender').value.trim();
+    const remaining = parseFloat(document.getElementById('f_remaining').value)||0;
+    const monthlyPayment = parseFloat(document.getElementById('f_monthly').value)||0;
+    const annualRate = parseFloat(document.getElementById('f_rate').value)||0;
+    const reminderDay = parseInt(document.getElementById('f_day').value)||null;
+    if(!lender) return;
+    if(id==='new'){ state.debts.push({id:uid(), lender, remaining, monthlyPayment, annualRate, reminderDay}); }
+    else{ const it = state.debts.find(x=>x.id===id); it.lender=lender; it.remaining=remaining; it.monthlyPayment=monthlyPayment; it.annualRate=annualRate; it.reminderDay=reminderDay; }
+    await save('debts', state.debts);
+  }
+  else if(section==='log'){
+    const desc = document.getElementById('f_desc').value.trim();
+    const amount = parseFloat(document.getElementById('f_amount').value)||0;
+    const category = document.getElementById('f_category').value;
+    const date = document.getElementById('f_date').value || todayISO();
+    const direction = toggleState.direction || 'out';
+    if(id==='new'){ state.log.entries.push({id:uid(), desc, amount, category, date, direction}); }
+    else{ const it = state.log.entries.find(x=>x.id===id); it.desc=desc; it.amount=amount; it.category=category; it.date=date; it.direction=direction; }
+    await save('log', state.log);
+  }
+  else if(section==='logstart'){
+    state.log.startingBalance = parseFloat(document.getElementById('f_amount').value)||0;
+    state.log.startingDate = document.getElementById('f_date').value || todayISO();
+    await save('log', state.log);
+  }
+  editing = {section:null,id:null};
+  render();
+}
+
+function onResetClick(){
+  if(!resetArmed){ resetArmed = true; render(); return; }
+  resetAll();
+}
+async function resetAll(){
+  state = { accounts:[], loans:[], debts:[], assets:[], reserved:[], log:{startingBalance:0, startingDate:todayISO(), entries:[]} };
+  await Promise.all([
+    save('accounts', state.accounts), save('loans', state.loans), save('debts', state.debts),
+    save('assets', state.assets), save('reserved', state.reserved), save('log', state.log)
+  ]);
+  settingsOpen = false; resetArmed = false; currentTab='dashboard';
+  render();
+}
+
+function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeAttr(s){ return escapeHtml(s); }
+
+/* ---------- init ---------- */
+(async function init(){
+  await loadAll();
+  render();
+})();
+
+})();
+</script>
+</body>
+</html>
